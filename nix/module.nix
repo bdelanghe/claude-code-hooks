@@ -27,6 +27,12 @@ let
     JQ=${pkgs.jq}/bin/jq ${env} ${pkgs.bash}/bin/bash ${../hooks/register-no-bypass-hook.sh} \
       ${lib.concatMapStringsSep " \\\n  " (f: ''"${f}"'') cfg.settingsFiles}
   '';
+  ur = cfg.unenforcedRestriction;
+  # Any hook event, through the generic registrar (Stop takes no matcher).
+  registerEvent = event: matcher: name: files: ''
+    JQ=${pkgs.jq}/bin/jq HOOK_EVENT=${event} ${lib.optionalString (matcher != null) "HOOK_MATCHER=${lib.escapeShellArg matcher} "}HOOK_CMD="${profileBin}/${name}" ${pkgs.bash}/bin/bash ${../hooks/register-event-hook.sh} \
+      ${lib.concatMapStringsSep " \\\n  " (f: ''"${f}"'') files}
+  '';
   ruleOption = what: lib.mkOption {
     type = lib.types.nullOr lib.types.str;
     default = null;
@@ -43,6 +49,22 @@ in
     };
     noBypass.rule = ruleOption "claude-hook-no-bypass-macos-blocks (must keep the phrase \"Never bypass a macOS block\")";
     noAdhocNotifications.rule = ruleOption "claude-hook-no-adhoc-notifications (must keep the phrase \"No ad-hoc desktop notifications\")";
+    unenforcedRestriction = {
+      enable = lib.mkEnableOption "claude-hook-unenforced-restriction: at Stop and after Write/Edit/MultiEdit of hand-over, state and memory files, feed back (never refuse) a standing restriction stated in prose with nothing named that enforces it, and log every hit";
+      settingsFiles = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = cfg.settingsFiles;
+        defaultText = lib.literalExpression "config.programs.claudeCodeHooks.settingsFiles";
+        description = "Settings files the Stop and PostToolUse entries are registered in at each switch (additively; a missing file is not created).";
+      };
+      fileGlobs = lib.mkOption {
+        type = lib.types.nullOr (lib.types.listOf lib.types.str);
+        default = null;
+        example = [ "*/HANDOFF-*" "*/STATE-*" "*/memory/*.md" ];
+        description = "Shell patterns (matched against the whole file path; no `:` inside one) for the files PostToolUse reads (null = the script's defaults: HANDOFF-*, STATE-*, memory/*.md).";
+      };
+      rule = ruleOption "claude-hook-unenforced-restriction (feedback, not a denial; must keep the phrase \"nothing named that enforces it\")";
+    };
     noAttribution = {
       enable = lib.mkEnableOption "patching includeCoAuthoredBy = false and attribution.{commit,pr} = \"\" into settingsFiles at each switch";
       settingsFiles = lib.mkOption {
@@ -72,6 +94,30 @@ in
         (register ''NOBYPASS_CMD="${profileBin}/claude-hook-no-bypass-macos-blocks"'');
       home.activation.claudeNoAdhocNotificationsHook = lib.hm.dag.entryAfter [ "writeBoundary" ]
         (register ''HOOK_CMD="${profileBin}/claude-hook-no-adhoc-notifications"'');
+    })
+    (lib.mkIf ur.enable {
+      assertions = [{
+        assertion = ur.fileGlobs == null || lib.all (g: g != "" && !(lib.hasInfix ":" g)) ur.fileGlobs;
+        message = "programs.claudeCodeHooks.unenforcedRestriction.fileGlobs: a pattern is empty or contains `:` (the separator).";
+      }];
+      home.packages = [
+        # Stop + PostToolUse(Write|Edit|MultiEdit): feedback on a prose restriction with no enforcement named; logs every hit.
+        (pkgs.writeShellScriptBin "claude-hook-unenforced-restriction" (''
+          PATH="${pkgs.jq}/bin:/usr/bin:/bin"
+          export PATH
+        '' + lib.optionalString (ur.rule != null) ''
+          CLAUDE_HOOK_RULE=${lib.escapeShellArg ur.rule}
+        '' + lib.optionalString (ur.fileGlobs != null) ''
+          CLAUDE_HOOK_FILE_GLOBS=${lib.escapeShellArg (lib.concatStringsSep ":" ur.fileGlobs)}
+        '' + ''
+          ${builtins.readFile ../hooks/unenforced-restriction.sh}
+        ''))
+      ];
+    })
+    (lib.mkIf (ur.enable && ur.settingsFiles != [ ]) {
+      home.activation.claudeUnenforcedRestrictionHook = lib.hm.dag.entryAfter [ "writeBoundary" ]
+        (registerEvent "Stop" null "claude-hook-unenforced-restriction" ur.settingsFiles
+          + registerEvent "PostToolUse" "Write|Edit|MultiEdit" "claude-hook-unenforced-restriction" ur.settingsFiles);
     })
     (lib.mkIf cfg.noAttribution.enable {
       home.activation.claudeNoAttribution = lib.hm.dag.entryAfter [ "writeBoundary" ]
