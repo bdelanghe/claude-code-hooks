@@ -29,7 +29,8 @@
           };
           on = hm {
             programs.claudeCodeHooks = { settingsFiles = [ "/home/t/a.json" "/home/t/b.json" ];
-              noBypass.rule = "Never bypass a macOS block: custom"; noAttribution.enable = true; };
+              noBypass.rule = "Never bypass a macOS block: custom"; noAttribution.enable = true;
+              unenforcedRestriction = { enable = true; fileGlobs = [ "*/HANDOFF-*" "*/notes/*.md" ]; }; };
           };
           off = hm { };
           bin = cfg: name: lib.findFirst (p: (p.name or "") == name) (throw "no ${name}") cfg.config.home.packages;
@@ -43,7 +44,17 @@
             assert lib.hasInfix "/home/t/.nix-profile/bin/claude-hook-no-adhoc-notifications" act.claudeNoAdhocNotificationsHook.data;
             assert lib.hasInfix ''"/home/t/b.json"'' act.claudeNoAttribution.data;
             assert !(off.config.home.activation ? claudeNoBypassHook) && !(off.config.home.activation ? claudeNoAttribution);
+            # unenforcedRestriction: off by default (no binary, no registration); on, it registers Stop (no matcher) and PostToolUse (with one).
+            assert !(off.config.home.activation ? claudeUnenforcedRestrictionHook);
+            assert !(lib.any (p: (p.name or "") == "claude-hook-unenforced-restriction") off.config.home.packages);
+            assert lib.hasInfix "HOOK_EVENT=Stop HOOK_CMD=\"/home/t/.nix-profile/bin/claude-hook-unenforced-restriction\"" act.claudeUnenforcedRestrictionHook.data;
+            assert lib.hasInfix "HOOK_EVENT=PostToolUse HOOK_MATCHER='Write|Edit|MultiEdit' HOOK_CMD=" act.claudeUnenforcedRestrictionHook.data;
+            assert lib.hasInfix ''"/home/t/b.json"'' act.claudeUnenforcedRestrictionHook.data;
             pkgs.runCommand "claude-code-hooks-module-eval" { } ''
+              grep -qF "CLAUDE_HOOK_FILE_GLOBS='*/HANDOFF-*:*/notes/*.md'" ${bin on "claude-hook-unenforced-restriction"}/bin/claude-hook-unenforced-restriction
+              ! grep -q '^CLAUDE_HOOK_RULE=' ${bin on "claude-hook-unenforced-restriction"}/bin/claude-hook-unenforced-restriction
+              ${pkgs.bash}/bin/bash -n ${bin on "claude-hook-unenforced-restriction"}/bin/claude-hook-unenforced-restriction
+              ${pkgs.bash}/bin/bash -n ${./hooks/register-event-hook.sh}
               grep -qF "CLAUDE_HOOK_RULE='Never bypass a macOS block: custom'" ${bin on "claude-hook-no-bypass-macos-blocks"}/bin/claude-hook-no-bypass-macos-blocks
               ! grep -q CLAUDE_HOOK_RULE= ${bin off "claude-hook-no-bypass-macos-blocks"}/bin/claude-hook-no-bypass-macos-blocks
               ${lib.concatMapStrings (h: "${pkgs.bash}/bin/bash -n ${bin off h}/bin/${h}\n")
