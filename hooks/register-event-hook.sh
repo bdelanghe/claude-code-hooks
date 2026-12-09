@@ -4,7 +4,7 @@
 #   - a file that does not exist is NOT created; a symlink, a non-regular file, or something that is not a JSON object is left byte for byte (a note on stderr);
 #   - existing hooks of every event and every other key are preserved; the entry is appended once (idempotent);
 #   - written through a temp file next to the target and an atomic rename; the file mode is kept.
-# Env: HOOK_EVENT (required: Stop, PostToolUse, PreToolUse, SubagentStop, ...; letters only), HOOK_CMD (required, ABSOLUTE path; registered with
+# Env: HOOK_EVENT (required: Stop, PostToolUse, PreToolUse, SubagentStop, ...; letters only), HOOK_CMD (required, ABSOLUTE path; registered single-quoted, so a space in it is safe, with
 # `2>/dev/null || true`, because a hook that exits 2 blocks: at Stop it keeps the session from stopping), HOOK_MATCHER (optional: the tool
 # matcher, e.g. "Write|Edit|MultiEdit"; events without tools, such as Stop, take none), JQ (default jq).
 # Always exits 0 (a switch must not fail on a settings file).
@@ -17,8 +17,8 @@ MATCHER=${HOOK_MATCHER:-}
 case "$EVENT" in ''|*[!A-Za-z]*) echo "$ME: HOOK_EVENT is missing or not a plain event name ($EVENT); nothing written" >&2; exit 0;; esac
 case "$CMD" in /*) ;; *) echo "$ME: the command path is not absolute ($CMD); nothing written" >&2; exit 0;; esac
 NAME=${CMD##*/}
-ENTRY=$("$JQ" -cn --arg c "$CMD 2>/dev/null || true" --arg m "$MATCHER" \
-  '(if $m == "" then {} else {matcher: $m} end) + {hooks: [{type: "command", command: $c}]}' 2>/dev/null) || { echo "$ME: jq not usable; nothing written" >&2; exit 0; }
+ENTRY=$("$JQ" -cn --arg c "$CMD" --arg m "$MATCHER" \
+  '(if $m == "" then {} else {matcher: $m} end) + {hooks: [{type: "command", command: (($c | @sh) + " 2>/dev/null || true")}]}' 2>/dev/null) || { echo "$ME: jq not usable; nothing written" >&2; exit 0; }
 for f in "$@"; do
   if [ -L "$f" ]; then echo "$ME: $f is a symlink; left alone" >&2; continue; fi
   [ -e "$f" ] || continue

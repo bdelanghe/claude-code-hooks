@@ -8,7 +8,7 @@ Claude Code `PreToolUse(Bash)` hooks as pinned binaries, with a Home Manager mod
 | `claude-hook-auto-background-bash` | rewrites a short list of known-slow commands to `run_in_background` |
 | `claude-hook-no-bypass-macos-blocks` | denies `codesign --force`/`-s`, `xattr -d/-c`, `spctl --add/--master-disable`, and ad hoc installs of agent CLIs |
 | `claude-hook-no-adhoc-notifications` | denies an agent's own `osascript display notification`, `terminal-notifier`, `alerter` |
-| `claude-hook-unenforced-restriction` | `Stop` and `PostToolUse(Write\|Edit\|MultiEdit)`, opt-in: feeds back (never refuses) a standing restriction stated in prose with nothing named that enforces it ("the hold is on", "only Alex may", "lift only on"), in the final message and in hand-over, state and memory files; logs every hit to `~/.local/state/claude-code-hooks/unenforced-restriction.jsonl` |
+| `claude-hook-unenforced-restriction` | `Stop` and `PostToolUse(Write\|Edit\|MultiEdit)`, opt-in: feeds back (never refuses) a standing restriction stated in prose with nothing named that enforces it ("the hold is on", "only Pat may", "lift only on"), in the final message and in hand-over, state and memory files; logs every hit to `~/.local/state/claude-code-hooks/unenforced-restriction.jsonl` |
 
 Every hook fails open (no output, exit 0) on a parse problem; register each with `2>/dev/null || true`, because a hook
 that exits 2 blocks the tool call. The deny guards are regexes over the command string: they stop an honest agent

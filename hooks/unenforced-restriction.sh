@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stop and PostToolUse(Write|Edit|MultiEdit) hook: FLAG a standing restriction that is stated in prose with nothing named that enforces it
-# ("the release hold is on", "only Alex may merge", "lift only on her word", "until Alex says"). A restriction that lives only in a hand-over
+# ("the release hold is on", "only Pat may merge", "lift only on her word", "until Pat says"). A restriction that lives only in a hand-over
 # note or a final message is invisible to the person it is attributed to, outlives its reason, and spreads between sessions as if it were a
 # rule. If something must not happen, a check, a label, an option, a ruleset or a missing capability says so; the prose names it.
 #
@@ -10,7 +10,8 @@
 #   PostToolUse   the text just written by Write (`content`), Edit (`new_string`) or MultiEdit (every `new_string`), only when the file path
 #                 matches one of CLAUDE_HOOK_FILE_GLOBS (colon-separated shell patterns; default: hand-over, state and memory files).
 #
-# WHAT IT FLAGS: a line that matches a restriction pattern and names no enforcement ON THE SAME LINE. A line that says the restriction is not
+# WHAT IT FLAGS: a line that matches a restriction pattern and names no enforcement ON THE SAME LINE (a ruleset, a required check, a
+# label or option named in backticks, a capability, a deny or permission rule, "enforced by ..."; a bare mention of a hook or a gate is not one). A line that says the restriction is not
 # enforced ("nothing enforces it", "not a blocker") passes: that is the honest form. A blockquote line (`>`) is someone else's words: skipped.
 #
 # WHAT IT DOES ON A HIT: feedback to the session, never a refusal of work. It answers {"decision":"block","reason":...}, which on PostToolUse
@@ -73,7 +74,7 @@ esac
 # Lines already flagged in this session (by text), so one sentence is raised once.
 seen='[]'
 if [ -n "$sid" ] && [ -f "$LOG" ]; then
-  seen=$(tail -n 2000 "$LOG" 2>/dev/null | jq -cRs --arg s "$sid" '[ split("\n")[] | (fromjson? // empty) | select(.session_id == $s) | .line ]' 2>/dev/null) || seen='[]'
+  seen=$(tail -n 2000 "$LOG" 2>/dev/null | jq -cRs --arg s "$sid" '[ split("\n")[] | (fromjson? // empty) | select(.session_id == $s) | .line ] | .[-60:]' 2>/dev/null) || seen='[]'
   [ -n "$seen" ] || seen='[]'
 fi
 
@@ -82,13 +83,14 @@ fi
 # (an apostrophe in the text is matched with `.`): one would end the shell string, and a syntax error exits 2.
 hits=$(printf '%s' "$text" | jq -cRs --argjson seen "$seen" '
   def patterns: [
-    { id: "hold-is-on",      re: "(?i)\\b(hold|freeze)\\b[^.\\n]{0,24}\\b(is|stays|remains)\\b( still| now)? (on|in place|in effect|active)\\b(?! (the|a|an|my|our|his|her|their|this|that|top|behalf)\\b)" },
-    { id: "only-name-may",   re: "\\b[Oo]nly [A-Z][a-z]+ (may|can|is allowed to)\\b" },
+    { id: "hold-is-on",      re: "(?i)\\b(hold|freeze|pause)\\b[^.\\n]{0,24}\\b(is|stays|remains)\\b( still| now)? (on|in place|in effect|active)\\b(?! (the|a|an|my|our|his|her|their|this|that|top|behalf|(mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december|[0-9])\\b)" },
+    { id: "on-hold",         re: "(?i)\\b(is|are|stays?|remains?) on hold\\b" },
+    { id: "only-name-may",   re: "\\b[Oo]nly [A-Z][a-z]+ (may|can|is allowed to) (merge|deploy|release|sign|approve|ship|push|lift|restart|land|publish|decide|unblock|revert|close|stop|start|send)\\b" },
     { id: "only-by-name",    re: "\\b[Oo]nly (by|on|with|after) [A-Z][a-z]+.s\\b" },
-    { id: "lift-only-on",    re: "(?i)\\b(lift(ed|s)? only (on|by|when|after|with)|(do not|don.t|never) lift)\\b" },
+    { id: "lift-only-on",    re: "(?i)\\b(lift(ed|s)? only (on|by|when|after|with)|(do not|don.t|never) lift (the |this |that )?(hold|freeze|pause|block|ban|restriction))\\b" },
     { id: "until-name-says", re: "\\buntil [A-Z][a-z]+ (says|lifts|approves|agrees|gives)\\b" }
   ];
-  def enforced: test("(?i)enforced by|ruleset|required check|status check|\\bCI check|\\bcheck `|\\blabel\\b|\\boption\\b|capabilit|deny rule|permission rule|\\bhook\\b|\\bgate\\b|branch protection|codeowners|not a blocker|nothing enforces|not enforced|no enforcement|enforces nothing");
+  def enforced: test("(?i)enforced by|ruleset|required (status )?check|status check|\\bCI check|\\bcheck `|\\blabel `|` label\\b|\\boption `|\\boption [a-z0-9_-]+\\.[a-z0-9_.-]+|capabilit|deny rule|permission rule|\\bhook (denies|blocks|refuses)|branch protection|codeowners|not a blocker|nothing enforces|not enforced|no enforcement|enforces nothing");
   [ split("\n")[]
     | gsub("^\\s+|\\s+$"; "")
     | select(length > 0 and (startswith(">") | not))
@@ -108,7 +110,7 @@ ts=${CLAUDE_HOOK_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
   mkdir -p "${LOG%/*}" 2>/dev/null
   printf '%s' "$hits" | jq -c --arg ts "$ts" --arg ev "$event" --arg s "$sid" --arg w "$where" --argjson fed "$fed" \
     '.[] | { ts: $ts, event: $ev, session_id: $s, where: $w, id: .id, line: .line, fed_back: $fed }' >>"$LOG" 2>/dev/null
-) || true
+) 2>/dev/null || true
 
 [ "$fed" = true ] || exit 0
 printf '%s' "$hits" | jq -c --arg r "$RULE" --arg w "$where" \
