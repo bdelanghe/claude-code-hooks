@@ -61,6 +61,15 @@
                 [ "claude-hook-allow-readonly-reads" "claude-hook-auto-background-bash" "claude-hook-no-bypass-macos-blocks" "claude-hook-no-adhoc-notifications" ]}
               touch $out
             '';
+
+          # The read-only approvals, on any system: the script uses nothing that is macOS only.
+          readonly-reads = pkgs.runCommand "claude-code-hooks-readonly-reads" { nativeBuildInputs = [ pkgs.jq pkgs.bash ]; } ''
+            mkdir -p r/hooks r/tests
+            cp ${./hooks/allow-readonly-reads.sh} r/hooks/allow-readonly-reads.sh
+            cp ${./tests/allow-readonly-reads-hook.sh} r/tests/allow-readonly-reads-hook.sh
+            bash r/tests/allow-readonly-reads-hook.sh
+            touch $out
+          '';
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
           # The goldens + mutation tests, against the real scripts (macOS: they use BSD /usr/bin/stat and osascript names).
