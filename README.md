@@ -4,7 +4,7 @@ Claude Code `PreToolUse(Bash)` hooks as pinned binaries, with a Home Manager mod
 
 | binary | does |
 |---|---|
-| `claude-hook-allow-readonly-reads` | approves genuinely read-only commands (allowlist; never denies), so a leading `cd` does not stall a session on a prompt |
+| `claude-hook-allow-readonly-reads` | approves plain read-only commands (a short list of commands, each in known forms; no answer to anything else; never denies), so a leading `cd` does not stall a session on a prompt |
 | `claude-hook-auto-background-bash` | rewrites a short list of known-slow commands to `run_in_background` |
 | `claude-hook-no-bypass-macos-blocks` | denies `codesign --force`/`-s`, `xattr -d/-c`, `spctl --add/--master-disable`, and ad hoc installs of agent CLIs |
 | `claude-hook-no-adhoc-notifications` | denies an agent's own `osascript display notification`, `terminal-notifier`, `alerter` |
@@ -35,4 +35,4 @@ The two other hooks are registered by hand in `settings.json`, e.g.
 
 ## Checks
 
-`nix flake check`: the module under Home Manager (any system), and on macOS the goldens + mutation tests of the two deny guards.
+`nix flake check`: the module under Home Manager and the goldens of the read-only approvals (any system), and on macOS the goldens + mutation tests of the two deny guards.
